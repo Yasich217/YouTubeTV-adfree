@@ -31,7 +31,7 @@ interface windowParams {
 export class Renderer {
 
     /** userAgent allowed by YouTube TV. */
-    private readonly userAgent: string = 'Mozilla/5.0 (X11; Linux i686) AppleWebKit/534.24 (KHTML, like Gecko) Chrome/11.0.696.77 Large Screen Safari/534.24 GoogleTV/092754';
+    private readonly userAgent: string = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
 
     /** Electron process */
     private window: BrowserWindow;
@@ -43,7 +43,7 @@ export class Renderer {
     private _cursor: boolean = false;
 
     /** YouTube TV url with path/params */
-    private readonly _url: string = 'https://www.youtube.com/tv?env_forceFullAnimation=1&';
+    private readonly _url: string = 'https://rutube.ru/tv-release/webos.server/webos/#!/video/fe7091148b2ff0d71e77474ab00edeec/?origin_type=rtb';
 
     /** JavaScript injection code */
     private jsic: string = '';
@@ -96,8 +96,8 @@ export class Renderer {
             backgroundColor: '#282828',
             icon: nativeImage.createFromPath(join(cwd(), 'build', 'icon.png')),
             webPreferences: {
-                nodeIntegration: true,
-                webSecurity: true,
+                nodeIntegration: false,
+                webSecurity: false,
                 contextIsolation: false
             }
         });
@@ -116,7 +116,7 @@ export class Renderer {
 
             if (this.jsic === '') {
                 const promises = [
-                    readFile(join(__dirname, 'injection.js'), { encoding: 'utf8' }),
+                    // readFile(join(__dirname, 'injection.js'), { encoding: 'utf8' }),
                     readFile(join(__dirname, 'userScript.js'), { encoding: 'utf8' }),
                 ];
 
@@ -215,7 +215,7 @@ export class Renderer {
 
         globalShortcut.register('ctrl+f', () => { this.fullScreen = !this.window.isFullScreen(); })
 
-        globalShortcut.register('ctrl+d', () => { this.window.webContents.toggleDevTools(); })
+        globalShortcut.register('f12', () => { this.window.webContents.toggleDevTools(); })
 
         globalShortcut.register('ctrl+a', () => this.cursor = null);
         

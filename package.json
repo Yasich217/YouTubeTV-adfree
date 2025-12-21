@@ -15,6 +15,7 @@
         "build:linux": "electron-builder --linux --x64",
         "deploy": "rsync -var dist/linux-unpacked/ deck@steamdeck.rpt.int.yasichs.com:/home/deck/Downloads/ytc",
         "install-dev": "npm run compile && npm run build && npm run deploy",
+        "dev-run": "npm run compile && npm run start",
         "buildRetinaDMGBackground": "tiffutil -cathidpicheck background.png background@2x.png -out background.tiff"
     },
     "dependencies": {
@@ -31,15 +32,19 @@
         "trim-newlines": "^4.0.2"
     },
     "devDependencies": {
-        "electron": "^20.1.1",
+        "electron": "^20.3.12",
         "electron-builder": "^23.0.2",
-        "typescript": "^4.7.3"
+        "electron-reload": "^2.0.0-alpha.1",
+        "ts-node": "^10.9.2",
+        "typescript": "^4.9.5"
     },
     "build": {
         "productName": "YouTube TV",
         "appId": "com.youtube.tv",
         "asar": true,
-        "directories": { "output": "./dist" },
+        "directories": {
+            "output": "./dist"
+        },
         "mac": {
             "category": "public.app-category.entertainment",
             "target": "dmg",
