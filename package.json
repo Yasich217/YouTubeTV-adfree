@@ -1,47 +1,67 @@
 {
     "name": "youtube-tv",
     "productName": "YouTube TV",
-    "version": "2.4.1",
-    "description": "Simple YouTube TV client for desktop based on electron.",
+    "version": "3.0.0",
+    "description": "YouTube TV client for Steam Deck with SponsorBlock, Return YouTube Dislike and voice-over translation.",
     "main": "main.js",
     "scripts": {
-        "start": "electron main.js",
-        "debug": "electron . --inspect",
-        "compile": "tsc",
-        "prebuild": "rm ./dist -rf",
+        "start": "electron .",
+        "debug": "electron . --inspect=9229",
+        "clean": "rm -rf dist main.js main.js.map && find renderers/main services -type f \\( -name '*.js' -o -name '*.js.map' \\) -delete",
+        "compile": "tsc --pretty",
+        "build:user-script": "webpack --config webpack.user-script.mjs --mode=production",
         "build": "npm run build:linux",
         "build:mac": "electron-builder --mac --x64 --arm64",
-        "build:win": "electron-builder --win --x64 --ia32",
-        "build:linux": "electron-builder --linux --x64",
+        "build:win": "electron-builder --win --x64 --arm64",
+        "build:linux": "npm run clean && npm run build:user-script && npm run compile && electron-builder --linux dir --x64",
+        "test": "node --test renderers/webos-src/legacy-event-target.test.js renderers/webos-src/polyfills.test.js renderers/webos-src/voice-over-translation/*.test.js && node --test tests/*.test.cjs",
         "deploy": "rsync -var dist/linux-unpacked/ deck@steamdeck.rpt.int.yasichs.com:/home/deck/Downloads/ytc",
         "install-dev": "npm run compile && npm run build && npm run deploy",
         "dev-run": "npm run compile && npm run start",
         "buildRetinaDMGBackground": "tiffutil -cathidpicheck background.png background@2x.png -out background.tiff"
     },
-    "dependencies": {
-        "@types/express": "^4.17.13",
-        "@types/node": "^18.7.14",
-        "@types/peer-dial": "0.0.1",
-        "express": "^4.17.1",
-        "hosted-git-info": "^5.1.0",
-        "lodash": "^4.17.21",
-        "node-uuid": "^1.4.8",
-        "normalize-url": "^7.0.2",
-        "path-parse": "^1.0.7",
-        "peer-dial": "0.0.8",
-        "trim-newlines": "^4.0.2"
-    },
+    "dependencies": {},
     "devDependencies": {
-        "electron": "^20.3.12",
-        "electron-builder": "^23.0.2",
-        "electron-reload": "^2.0.0-alpha.1",
-        "ts-node": "^10.9.2",
-        "typescript": "^4.9.5"
+        "@vot.js/core": "3.1.0",
+        "@types/node": "^24.10.1",
+        "@babel/core": "^7.28.0",
+        "@babel/plugin-transform-typescript": "^7.28.0",
+        "@babel/preset-env": "^7.28.0",
+        "babel-loader": "^10.0.0",
+        "css-loader": "^7.1.2",
+        "cssnano": "^7.1.2",
+        "electron": "44.4.2",
+        "electron-builder": "26.15.3",
+        "postcss": "^8.5.6",
+        "postcss-loader": "^8.1.1",
+        "style-loader": "^4.0.0",
+        "terser-webpack-plugin": "^5.3.14",
+        "tiny-sha256": "1.0.2",
+        "typescript": "^6.0.3",
+        "webpack": "^5.103.0",
+        "webpack-cli": "^6.0.1"
     },
     "build": {
         "productName": "YouTube TV",
         "appId": "com.youtube.tv",
         "asar": true,
+        "files": [
+            "main.js",
+            "renderers/main/**/*",
+            "services/**/*.js",
+            "build/icon.png",
+            "package.json"
+        ],
+        "extraResources": [
+            {
+                "from": "vot-service",
+                "to": "vot-service"
+            },
+            {
+                "from": "renderers/webos-src/voice-over-translation/vendor/qrcode-terminal/LICENSE",
+                "to": "vot-service/licenses/qrcode-terminal.LICENSE"
+            }
+        ],
         "directories": {
             "output": "./dist"
         },
@@ -68,6 +88,12 @@
         "win": {
             "target": "NSIS",
             "icon": "build/icon.ico"
+        },
+        "linux": {
+            "target": "dir",
+            "category": "AudioVideo;Video",
+            "executableName": "youtube-tv",
+            "icon": "build/icon.png"
         }
     },
     "author": "Marcos Rodríguez <marcosylrg@gmail.com>"

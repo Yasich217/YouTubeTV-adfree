@@ -1,393 +1,167 @@
-import { readFile } from 'fs/promises';
-import { platform } from 'os';
-import { cwd } from 'process';
-import { join } from 'path';
-import { Settings } from '../settings/settings.renderer';
+import { readFile } from 'node:fs/promises';
+import { platform } from 'node:os';
+import { join } from 'node:path';
+import { app, BrowserWindow, Menu, nativeImage } from 'electron';
 
-import { app,
-         BrowserWindow,
-         nativeImage,
-         globalShortcut,
-         Menu,
-         ipcMain } from 'electron';
+const YOUTUBE_TV_URL =
+    'https://www.youtube.com/tv?env_forceFullAnimation=1&env_enableWebSpeech=1&env_enableVoice=1#/';
 
-export interface resolution {
+const YOUTUBE_TV_USER_AGENT =
+    'LG Browser/8.00.00 (webOS.TV-2022), _TV_O18/23.20.35 (LG, OLED65C4RLA.DRUQLJP, wireless)';
 
-    /** Screen width */
-    width: number
-    /** Screen height */
-    height: number
+const CONFIG_KEY = 'ytaf-configuration';
 
-}
-
-interface windowParams {
-
-    bounds: Electron.Rectangle
-    fullscreen: boolean
-    cursor: boolean
-
+function isKioskLaunch(): boolean {
+    return (
+        platform() === 'linux' &&
+        (process.argv.includes('-kiosk') ||
+            process.argv.includes('--kiosk') ||
+            Boolean(process.env.SteamGameId))
+    );
 }
 
 export class Renderer {
-
-    /** userAgent allowed by YouTube TV. */
-    private readonly userAgent: string = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
-
-    /** Electron process */
-    private window: BrowserWindow;
-
-    /** Settings window */
-    private settings: Settings | null;
-
-    /** Cursor visibility flag. */
-    private _cursor: boolean = false;
-
-    /** YouTube TV url with path/params */
-    private readonly _url: string = 'https://rutube.ru/tv-release/webos.server/webos/#!/video/fe7091148b2ff0d71e77474ab00edeec/?origin_type=rtb';
-
-    /** JavaScript injection code */
-    private jsic: string = '';
-
-    /** JavaScript injection title bar styles */
-    private titleBar: string = '';
+    private readonly window: BrowserWindow;
+    private userScript = '';
 
     constructor() {
-
-        // Set app menu to null.
         Menu.setApplicationMenu(null);
-
-        app.on('ready', () => {
-
-            this.createWindow();
-
-            this.listenWindowMoveEvents();
-
-            this.url = '__DFT__';
-
-            this.window.webContents.on('dom-ready', () => this.injectJSCode.bind(this));
-
-            this.setAccelerators();
-
-            if (platform() === 'darwin') {
-                this.window.on('enter-full-screen', () => this.fullScreen = true)
-                this.window.on('leave-full-screen', () => this.fullScreen = false)
-            }
-
-            this.window.on('close', () => {
-                if (this.settings) {
-                    this.settings.destroy();
-                    this.settings = null;
-                }
-            })
-        })
-        .on('window-all-closed', () => { app.quit() })
-    }
-
-    /** Create a new renderer window. */
-    private createWindow() {
+        const kiosk = isKioskLaunch();
 
         this.window = new BrowserWindow({
-            width: 1230,
-            height: 720,
+            width: 1280,
+            height: 800,
             titleBarStyle: platform() === 'darwin' ? 'hiddenInset' : 'default',
-            fullscreen: false,
+            autoHideMenuBar: true,
+            fullscreen: kiosk,
+            kiosk,
             fullscreenable: true,
             title: 'YouTube TV',
-            backgroundColor: '#282828',
-            icon: nativeImage.createFromPath(join(cwd(), 'build', 'icon.png')),
+            backgroundColor: '#000000',
+            icon: nativeImage.createFromPath(join(app.getAppPath(), 'build', 'icon.png')),
             webPreferences: {
                 nodeIntegration: false,
-                webSecurity: false,
-                contextIsolation: false
+                webSecurity: true,
+                contextIsolation: true,
+                sandbox: true
             }
         });
 
-        process.nextTick(() => this.loadSettings());
-        
+        this.window.webContents.setUserAgent(YOUTUBE_TV_USER_AGENT);
+        this.window.webContents.on('dom-ready', () => {
+            void this.injectUserScript();
+        });
+        this.window.webContents.on('before-input-event', (event, input) => {
+            const key = input.key.toUpperCase();
+            const devTools = key === 'F12' || (input.control && input.shift && key === 'I');
+
+            if (devTools) {
+                event.preventDefault();
+                this.toggleDevTools();
+            } else if (key === 'F10') {
+                event.preventDefault();
+                void this.dispatchRemoteKey(404, 'Green', 'Green');
+            } else if (key === 'F9') {
+                event.preventDefault();
+                void this.dispatchRemoteKey(48, '0', 'Digit0');
+            } else if (key === 'F5') {
+                event.preventDefault();
+                this.window.webContents.reload();
+            } else if (key === 'F11') {
+                event.preventDefault();
+                this.window.setKiosk(false);
+                this.window.setFullScreen(!this.window.isFullScreen());
+            }
+        });
+        this.window.webContents.on('render-process-gone', (_event, details) => {
+            console.error('[Renderer] process exited', details.reason, details.exitCode);
+        });
+        this.window.on('closed', () => app.quit());
+
+        void this.window.loadURL(YOUTUBE_TV_URL, {
+            userAgent: YOUTUBE_TV_USER_AGENT
+        });
     }
 
-    /**
-     * Inject a JavaScript code into the renderer process to patch events and add some features.
-     * @param script Type of script to be injected.
-     * */
-    private async injectJSCode(script: 'all' | 'patchs' | 'titlebar' = 'all') {
+    public focus(): void {
+        if (this.window.isMinimized()) this.window.restore();
+        this.window.show();
+        this.window.focus();
+    }
 
+    private toggleDevTools(): void {
+        if (this.window.webContents.isDevToolsOpened()) {
+            this.window.webContents.closeDevTools();
+        } else {
+            this.window.webContents.openDevTools({ mode: 'right', activate: true });
+        }
+    }
+
+    private async prepareDesktopShortcuts(): Promise<void> {
+        await this.window.webContents.executeJavaScript(
+            `(() => {
+                const key = ${JSON.stringify(CONFIG_KEY)};
+                let config = {};
+                try { config = JSON.parse(localStorage.getItem(key) || '{}') || {}; }
+                catch { config = {}; }
+                if (!config.shortcut_key_0 || config.shortcut_key_0 === 'none') {
+                    config.shortcut_key_0 = 'toggle_voice_over_translation';
+                    localStorage.setItem(key, JSON.stringify(config));
+                }
+            })()`
+        );
+    }
+
+    private async injectUserScript(): Promise<void> {
         try {
-
-            if (this.jsic === '') {
-                const promises = [
-                    // readFile(join(__dirname, 'injection.js'), { encoding: 'utf8' }),
-                    readFile(join(__dirname, 'userScript.js'), { encoding: 'utf8' }),
-                ];
-
-                const jscodes: string[] = [];
-
-                for (const jscode of promises) {
-                    jscodes.push(await jscode);
-                }
-
-                this.jsic = jscodes.join('\n');
+            if (!this.userScript) {
+                this.userScript = await readFile(join(__dirname, 'userScript.js'), 'utf8');
             }
-
-            if (platform() === 'darwin' && this.titleBar === '') {
-                this.titleBar = await readFile(join(__dirname, 'titleBar.js'), { encoding: 'utf8' });
-                
-            }
-
-            if (script === 'all') {
-                this.window.webContents.executeJavaScript(this.jsic);
-                platform() === 'darwin' ? this.window.webContents.executeJavaScript(this.titleBar) : false;
-                
-            } else if (script === 'patchs') {
-                this.window.webContents.executeJavaScript(this.jsic);
-
-            } else if (script === 'titlebar') {
-                platform() === 'darwin' ? this.window.webContents.executeJavaScript(this.titleBar) : false;
-
-            }
-            
+            await this.prepareDesktopShortcuts();
+            const prefix = `(() => {
+                if (window.__ytafSteamDeckInjected) return 'already-injected';
+                Object.defineProperty(window, '__ytafSteamDeckInjected', {
+                    value: true,
+                    configurable: false,
+                    enumerable: false,
+                    writable: false
+                });
+            `;
+            const suffix = `\nreturn 'injected';\n})()`;
+            await this.window.webContents.executeJavaScript(
+                prefix + this.userScript + suffix,
+                true
+            );
         } catch (error) {
-            debugger;
-            // throw new Error(error as unknown as any);
+            console.error('[Renderer] user script injection failed', error);
         }
     }
 
-    public setMaxRes(params: { width: number, height: number, reload: boolean }) {
-
-        const { width, height, reload } = params;
-
-        this.localStorageQuery('set', 'maxRes', { width, height });
-
-        if (reload) {
-            this.setResEmulator(width, height);
-            this.window.webContents.reload();
-        } else this.updateWindowParams();
-
+    private dispatchRemoteKey(keyCode: number, key: string, code: string): Promise<unknown> {
+        return this.window.webContents.executeJavaScript(
+            `(() => {
+                const target = document.activeElement || document.body || document.documentElement;
+                if (!target) return false;
+                const event = new KeyboardEvent('keydown', {
+                    key: ${JSON.stringify(key)},
+                    code: ${JSON.stringify(code)},
+                    bubbles: true,
+                    cancelable: true
+                });
+                for (const property of ['keyCode', 'which', 'charCode']) {
+                    Object.defineProperty(event, property, { get: () => ${keyCode} });
+                }
+                return target.dispatchEvent(event);
+            })()`
+        );
     }
-    
-    /** Emulate a screen with assigned parameters */
-    private setResEmulator(emuWidth: number = 3840, emuHeight: number = 2160) {
 
-        // Delete all listeners.
-        this.window.removeAllListeners('resize');
-
-        // Performs an initial calculation.
-        this.calcEmulatedDisplay(emuWidth, emuHeight);
-
-        // Add a listener to the window to recalculate the emulator.
-        this.window.on('resize', () => {
-            this.calcEmulatedDisplay(emuWidth, emuHeight);
-            this.updateWindowParams();
+    public set urlByDial(value: string) {
+        if (typeof value !== 'string' || value.length < 1) return;
+        this.window.setKiosk(false);
+        this.window.setFullScreen(true);
+        void this.window.loadURL(YOUTUBE_TV_URL + value, {
+            userAgent: YOUTUBE_TV_USER_AGENT
         });
     }
-
-    private calcEmulatedDisplay(emuWidth: number, emuHeight: number) {
-
-        // Get the current window size.
-        const [ width, height ] = this.window.getSize();
-
-        this.window.webContents.disableDeviceEmulation();
-        
-        this.window.webContents.enableDeviceEmulation({
-            screenSize:         { width: emuWidth, height: emuHeight },
-            viewSize:           { width: width / emuWidth, height: height / emuHeight },
-            scale:              width / emuWidth,
-            screenPosition:     'mobile',
-            viewPosition:       { x: 0.5, y: 0.5 },
-            deviceScaleFactor:  0
-        })
-
-    }
-
-    /**
-     * Listen keyboard shortcuts to perform some actions.
-     */
-    private setAccelerators() {
-
-        globalShortcut.register('ctrl+s', () => {
-            if (this.settings) {
-                this.settings.destroy();
-                this.settings = null;
-            } else {
-                this.settings = new Settings();
-            }
-        })
-
-        globalShortcut.register('ctrl+f', () => { this.fullScreen = !this.window.isFullScreen(); })
-
-        globalShortcut.register('f12', () => { this.window.webContents.toggleDevTools(); })
-
-        globalShortcut.register('ctrl+a', () => this.cursor = null);
-        
-    }
-
-    /**
-     * Performs a query to the local storage of the renderer process.
-     * @param type Query type.
-     * @param key Key of the object to be stored in the localStorage.
-     * @param value Value to be set for the given key.
-     */
-    public async localStorageQuery(type: 'set', key: string, value: any): Promise<any>;
-    public async localStorageQuery(type: 'delete', key: any): Promise<any>;
-    public async localStorageQuery(type: 'get', key: any): Promise<any>;
-    public async localStorageQuery(type: 'clear'): Promise<any>;
-    public async localStorageQuery(type: 'raw', data: string): Promise<any>;
-    public async localStorageQuery(type: 'get' | 'set' | 'delete' | 'clear' | 'raw', key?: string, value?: any, data?: string): Promise<any> {
-
-        if (type === 'get' || type === 'set' || type === 'delete' || type === 'clear' || type === 'raw') {
-
-            let query = 'localStorage.';
-
-            if (type === 'get') query += `getItem('${ key }')`
-            else if (type === 'set') {
-                
-                if (typeof value === 'object') value = `'${JSON.stringify(value)}'`;
-                query += `setItem('${ key }', ${ value })`;
-
-            } else if (type === 'delete') query += `removeItem('${ key }')`
-            else if (type === 'clear') query += 'clear()'
-            else if (type === 'raw') query = data as string;
-
-            const unresolvedQuery = this.window.webContents.executeJavaScript(query);
-
-            if (type === 'get') {
-                try {
-
-                    const resolver = await unresolvedQuery;
-                    const parsed = JSON.parse(resolver);
-                    return Promise.resolve(parsed);
-                    
-                } catch (error) {
-                    return unresolvedQuery;
-                }
-            } else return unresolvedQuery;
-
-        } else return Promise.reject('unknown query type'); 
-    }
-
-    private listenWindowMoveEvents() {
-        this.window.on('moved', () => { this.updateWindowParams() })
-    }
-
-    private getWindowParams() {
-
-        const bounds = this.window.getBounds();
-        const fullscreen = this.window.isFullScreen();
-        const cursor = this._cursor ? true : false;
-
-        return { bounds, fullscreen, cursor  } as windowParams;
-
-    }
-
-    private updateWindowParams() {
-        const params = this.getWindowParams();
-        this.localStorageQuery('set', 'windowParams', params);
-    }
-
-    private loadSettings() {
-
-        this.localStorageQuery('get', 'windowParams')
-        .then((data: windowParams) => {
-
-            this.window.setBounds(data.bounds)
-            this.window.fullScreen = data.fullscreen;
-            this.cursor = data.cursor;
-
-            this.window.on('resized', () => {
-                this.updateWindowParams();
-            });
-
-        });
-
-        this.localStorageQuery('get', 'maxRes')
-            .then((data: resolution) => {
-
-                // If the usen has not set a resolution, set the default one.
-                if (!data) this.setResEmulator();
-                else {
-                    if (data.width && data.height) this.setResEmulator(data.width, data.height)
-                    else this.setResEmulator();
-                }
-            })
-            .catch(err => {
-                // If the data is invalid or not available, set the default resolution.
-                this.setResEmulator(3840, 2160);
-            })
-
-    }
-
-    /**
-     * Load new user connection **and reload the renderer process**.\
-     * If value is '\_\_DFT\_\_', the default YouTube TV url will be loaded.
-     * */
-    public set url(value: string) {
-        let url = value;
-        if (typeof value !== 'string') return;
-        if (value.length < 1) return;
-        if (value === '__DFT__') url = '';
-
-        this.window.loadURL(this._url + url, { userAgent: this.userAgent })
-        .then(() => {
-            this.injectJSCode();
-        })
-        .catch(async() => {
-
-            ipcMain.once('restored', () => { this.url = value });
-
-            this.injectJSCode('titlebar');
-            const offline = await readFile(join(__dirname, 'offline_banner.js'), { encoding: 'utf8' });
-            this.window.webContents.executeJavaScript(offline);
-
-        })
-    }
-
-    public set urlByDial (value: string) {
-        if (typeof value !== 'string') return;
-        if (value.length < 1) return;
-    
-        this.window.fullScreen = true;
-
-        this.window.webContents.loadURL(this._url + value, { userAgent: this.userAgent })
-        .then(() => {
-            this.injectJSCode();
-        })
-        // This should never happen...
-        .catch(async() => {
-
-            ipcMain.once('restored', () => { this.urlByDial = value });
-            
-            this.injectJSCode('titlebar');
-            const offline = await readFile(join(__dirname, 'offline_banner.js'), { encoding: 'utf8' });
-            this.window.webContents.executeJavaScript(offline);
-
-        })
-    }
-
-    public set fullScreen(value: boolean | null) {
-        if (value === null) {
-            this.fullScreen = !this.window.isFullScreen();
-            return;
-        } else {
-            if (typeof value !== 'boolean') return;
-            this.window.fullScreen = value;
-            this.updateWindowParams();
-        }
-    }
-    
-    /** Toggle cursor visibility */
-    public set cursor(value: boolean | null) {
-        if (typeof value !== 'boolean') this._cursor = !this._cursor
-        else this._cursor = value;
-
-        if (this._cursor) {
-            this.window.webContents.insertCSS('html {cursor: default;}');
-        } else if (!this._cursor) {
-            this.window.webContents.insertCSS('html {cursor: none;}');
-        } else {
-            this.window.webContents.insertCSS('html {cursor: none;}');
-        }
-
-        this.updateWindowParams();
-    }
-    
 }

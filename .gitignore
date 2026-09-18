@@ -5,10 +5,10 @@ dist/
 msi/
 msi-packager.js
 .DS_Store
-package-lock.json
 *.js
 !renderers/main/injection.js
 !renderers/main/offline_banner.js
 !renderers/main/titleBar.js
 !renderers/main/userScript.js
+!renderers/webos-src/**/*.js
 renderers/main/userScript.js.LICENSE.txt
