@@ -1,7 +1,7 @@
 {
     "name": "youtube-tv",
     "productName": "YouTube TV",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "description": "YouTube TV client for Steam Deck with SponsorBlock, Return YouTube Dislike and voice-over translation.",
     "main": "main.js",
     "scripts": {
