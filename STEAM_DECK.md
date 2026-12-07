@@ -13,6 +13,12 @@ npm test
 npm run build:linux
 ```
 
+The renderer is vendored from Yasich217/youtube-webos commit
+`4e58f20284b6b920caf07859f52fea85c6f30a78` (modern build). To refresh it,
+build that project with `npm ci && npm run build:modern`, copy
+`dist/webOSUserScripts/userScript.js` to `build/webos-renderer.js` and update
+the digest in `build/copy-webos-renderer.cjs`.
+
 The unpacked application is written to `dist/linux-unpacked`. The Steam
 shortcut must launch `youtube-tv --no-sandbox -kiosk` directly; Proton is not
 used.
@@ -52,5 +58,5 @@ Electron starts and stops three loopback-only services with the application:
 - `127.0.0.1:8768`: token and pairing controller
 
 The translation request retry schedule is bounded. Request failures retry
-after 5, 30 and 60 seconds and then stop until a relevant state change or a
+after 5 and 30 seconds and then stop until a relevant state change or a
 manual retry, avoiding the previous endless error loop.

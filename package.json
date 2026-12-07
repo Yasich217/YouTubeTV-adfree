@@ -1,7 +1,7 @@
 {
     "name": "youtube-tv",
     "productName": "YouTube TV",
-    "version": "3.0.1",
+    "version": "3.0.2",
     "description": "YouTube TV client for Steam Deck with SponsorBlock, Return YouTube Dislike and voice-over translation.",
     "main": "main.js",
     "scripts": {
@@ -9,7 +9,7 @@
         "debug": "electron . --inspect=9229",
         "clean": "rm -rf dist main.js main.js.map && find renderers/main services -type f \\( -name '*.js' -o -name '*.js.map' \\) -delete",
         "compile": "tsc --pretty",
-        "build:user-script": "webpack --config webpack.user-script.mjs --mode=production",
+        "build:user-script": "node build/copy-webos-renderer.cjs",
         "build": "npm run build:linux",
         "build:mac": "electron-builder --mac --x64 --arm64",
         "build:win": "electron-builder --win --x64 --arm64",
@@ -20,17 +20,16 @@
         "dev-run": "npm run compile && npm run start",
         "buildRetinaDMGBackground": "tiffutil -cathidpicheck background.png background@2x.png -out background.tiff"
     },
-    "dependencies": {},
     "devDependencies": {
-        "@vot.js/core": "3.1.0",
-        "@types/node": "^24.10.1",
         "@babel/core": "^7.28.0",
         "@babel/plugin-transform-typescript": "^7.28.0",
         "@babel/preset-env": "^7.28.0",
+        "@types/node": "^24.10.1",
+        "@vot.js/core": "3.1.0",
         "babel-loader": "^10.0.0",
         "css-loader": "^7.1.2",
         "cssnano": "^7.1.2",
-        "electron": "44.4.2",
+        "electron": "44.12.1",
         "electron-builder": "26.15.3",
         "postcss": "^8.5.6",
         "postcss-loader": "^8.1.1",
